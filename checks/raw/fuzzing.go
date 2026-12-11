@@ -304,7 +304,6 @@ func checkFuzzFunc(c *checker.CheckRequest, lang clients.LanguageName) (bool, []
 	// We use the file pattern in the matcher to match the test files,
 	// and put the func pattern in var data to match file contents (func names).
 	filePatterns, funcPattern := pattern.filePatterns, pattern.funcPattern
-	var dataFiles []checker.File
 	for _, filePattern := range filePatterns {
 		matcher := fileparser.PathMatcher{
 			Pattern:       filePattern,
@@ -315,14 +314,13 @@ func checkFuzzFunc(c *checker.CheckRequest, lang clients.LanguageName) (bool, []
 		if err != nil {
 			return false, nil, fmt.Errorf("error when OnMatchingFileContentDo: %w", err)
 		}
-		dataFiles = append(dataFiles, data.files...)
 	}
 
-	if len(dataFiles) == 0 {
+	if len(data.files) == 0 {
 		// This means no fuzz funcs matched for this language.
 		return false, nil, nil
 	}
-	return true, dataFiles, nil
+	return true, data.files, nil
 }
 
 // This is the callback func for interface OnMatchingFileContentDo
