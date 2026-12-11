@@ -950,3 +950,54 @@ func unorderedEqual(l1, l2 []clients.LanguageName) bool {
 	}
 	return true
 }
+
+func Test_checkFuzzFuncEvidence(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		first  []string
+		second []string
+		want   int
+	}{
+		{name: "no files"},
+		{name: "first pattern", first: []string{"a.js"}, want: 1},
+		{name: "second pattern", second: []string{"b.jsx"}, want: 1},
+		{name: "both patterns", first: []string{"a.js"}, second: []string{"b.jsx"}, want: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctrl := gomock.NewController(t)
+			mockClient := mockrepo.NewMockRepoClient(ctrl)
+			gomock.InOrder(
+				mockClient.EXPECT().ListFiles(gomock.Any()).Return(tt.first, nil),
+				mockClient.EXPECT().ListFiles(gomock.Any()).Return(tt.second, nil),
+			)
+			mockClient.EXPECT().GetFileReader(gomock.Any()).DoAndReturn(func(_ string) (io.ReadCloser, error) {
+				return io.NopCloser(strings.NewReader("import fc from 'fast-check';")), nil
+			}).Times(tt.want)
+			req := checker.CheckRequest{RepoClient: mockClient}
+			got, files, err := checkFuzzFunc(&req, clients.JavaScript)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != (tt.want > 0) || len(files) != tt.want {
+				t.Fatalf("got match=%v, evidence=%v; want %d entries", got, files, tt.want)
+			}
+			seen := make(map[string]bool)
+			for _, file := range files {
+				if seen[file.Path] || file.Offset != 1 {
+					t.Errorf("unexpected evidence: %+v", file)
+				}
+				seen[file.Path] = true
+			}
+			for _, paths := range [][]string{tt.first, tt.second} {
+				for _, file := range paths {
+					if !seen[file] {
+						t.Errorf("missing evidence for %s", file)
+					}
+				}
+			}
+		})
+	}
+}
